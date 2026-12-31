@@ -29,7 +29,8 @@ const initial: Data = { tasks: [
 ]};
 function load(): Data { try { const raw=localStorage.getItem("taskplanner-data"); return raw?JSON.parse(raw):initial; } catch { return initial; } }
 const categories = ["Career","Personal Growth","Health & Fitness","Hobbies","Household","Financial","Travel","Social","Other"];
-const fmt = (s:string, opts:Intl.DateTimeFormatOptions={month:"short",day:"numeric"}) => new Date(s+"T12:00:00").toLocaleDateString(undefined,opts);\nconst formatTime = (s:string) => { const [h,m]=s.split(":").map(Number); return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}); };
+const fmt = (s:string, opts:Intl.DateTimeFormatOptions={month:"short",day:"numeric"}) => new Date(s+"T12:00:00").toLocaleDateString(undefined,opts);
+const formatTime = (s:string) => { const [h,m]=s.split(":").map(Number); return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}); };
 function App() {
  const [data,setData]=useState<Data>(load), [page,setPage]=useState("Overview"), [month,setMonth]=useState(new Date()), [calMode,setCalMode]=useState<"Month"|"Week"|"Year">("Month"), [modal,setModal]=useState<"task"|"goal"|"project"|null>(null), [search,setSearch]=useState(""), [filter,setFilter]=useState("All");
  const [form,setForm]=useState<any>({title:"",date:today(),category:"Personal Growth",priority:"Medium",time:"",detail:"",target:"",current:"",unit:"",due:today()});
