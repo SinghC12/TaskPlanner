@@ -9,6 +9,10 @@ create table if not exists public.planner_data (
 
 alter table public.planner_data enable row level security;
 
+-- Allow signed-in users to access the table; row-level security below
+-- restricts each user to their own row.
+grant select, insert, update on public.planner_data to authenticated;
+
 drop policy if exists "Users can read their own planner data" on public.planner_data;
 create policy "Users can read their own planner data"
   on public.planner_data for select
