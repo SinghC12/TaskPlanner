@@ -37,7 +37,9 @@ function App() {
  const [subtaskDraft,setSubtaskDraft]=useState<Record<string,string>>({});
  const [selectedProjectId,setSelectedProjectId]=useState<string|null>(null);
  const [editingProject,setEditingProject]=useState(false);
- const [subprojectTitle,setSubprojectTitle]=useState("");\n const [subprojectDue,setSubprojectDue]=useState("");\n const [subprojectDetail,setSubprojectDetail]=useState("");
+ const [subprojectTitle,setSubprojectTitle]=useState("");
+ const [subprojectDue,setSubprojectDue]=useState("");
+ const [subprojectDetail,setSubprojectDetail]=useState("");
  const [projectDraft,setProjectDraft]=useState({title:"",detail:"",due:"",category:""});
  const [subtaskTitle,setSubtaskTitle]=useState("");
  const [subtaskDate,setSubtaskDate]=useState(today());
