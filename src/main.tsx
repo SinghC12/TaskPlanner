@@ -36,7 +36,8 @@ function App() {
  const [form,setForm]=useState<any>({title:"",date:today(),category:"Personal Growth",priority:"Medium",time:"",detail:"",target:"",current:"",unit:"",due:today()});
  const [subtaskDraft,setSubtaskDraft]=useState<Record<string,string>>({});
  const [selectedProjectId,setSelectedProjectId]=useState<string|null>(null);
- const [editingProject,setEditingProject]=useState(false);\n const [subprojectTitle,setSubprojectTitle]=useState("");\n const [subprojectDue,setSubprojectDue]=useState("");\n const [subprojectDetail,setSubprojectDetail]=useState("");
+ const [editingProject,setEditingProject]=useState(false);
+ const [subprojectTitle,setSubprojectTitle]=useState("");\n const [subprojectDue,setSubprojectDue]=useState("");\n const [subprojectDetail,setSubprojectDetail]=useState("");
  const [projectDraft,setProjectDraft]=useState({title:"",detail:"",due:"",category:""});
  const [subtaskTitle,setSubtaskTitle]=useState("");
  const [subtaskDate,setSubtaskDate]=useState(today());
