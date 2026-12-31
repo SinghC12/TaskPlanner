@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "./lib/supabase";
 import { createRoot } from "react-dom/client";
 import {
   CalendarDays, Check, ChevronLeft, ChevronRight, Circle, ClipboardList,
@@ -33,6 +35,11 @@ const fmt = (s:string, opts:Intl.DateTimeFormatOptions={month:"short",day:"numer
 const formatTime = (s:string) => { const [h,m]=s.split(":").map(Number); return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}); };
 const projectProgress = (projectId:string, projects:Project[], tasks:Task[]):number => { const direct=tasks.filter(t=>t.projectId===projectId); const children=projects.filter(p=>p.parentProjectId===projectId); const total=direct.length+children.length; if(!total)return 0; const completedTasks=direct.filter(t=>t.done).length; const childProgress=children.reduce((sum,p)=>sum+projectProgress(p.id,projects,tasks)/100,0); return Math.round((completedTasks+childProgress)/total*100); };
 function App() {
+ const [session,setSession]=useState<Session|null>(null);
+ const [authLoading,setAuthLoading]=useState(true);
+ const [dataReady,setDataReady]=useState(false);
+ const [syncStatus,setSyncStatus]=useState("Connecting…");
+ const applyingRemote=useRef(false);
  const [data,setData]=useState<Data>(load), [page,setPage]=useState("Overview"), [month,setMonth]=useState(new Date()), [calMode,setCalMode]=useState<"Month"|"Week"|"Year">("Month"), [modal,setModal]=useState<"task"|"goal"|"project"|null>(null), [search,setSearch]=useState(""), [filter,setFilter]=useState("All");
  const [form,setForm]=useState<any>({title:"",date:today(),category:"Personal Growth",priority:"Medium",time:"",detail:"",target:"",current:"",unit:"",due:today()});
  const [subtaskDraft,setSubtaskDraft]=useState<Record<string,string>>({});
@@ -53,7 +60,52 @@ function App() {
  const openGoalEdit=(g:Goal)=>{setEditEntity("goal");setEditEntityId(g.id);setEditDraft({title:g.title,category:g.category,detail:g.detail,target:g.target??"",current:g.current??0,unit:g.unit??"",due:g.due??"",done:g.done});};
  const saveEntityEdit=()=>{if(!editDraft.title?.trim()||!editEntityId)return;if(editEntity==="task")set("tasks",data.tasks.map(t=>t.id===editEntityId?{...t,...editDraft,title:editDraft.title.trim(),target:undefined}:t));if(editEntity==="goal")set("goals",data.goals.map(g=>g.id===editEntityId?{...g,...editDraft,title:editDraft.title.trim(),target:editDraft.target===""?undefined:Number(editDraft.target),current:Number(editDraft.current)||0}:g));setEditEntity(null);setEditEntityId(null);};
  const deleteEntity=()=>{if(!editEntityId)return;if(editEntity==="task")set("tasks",data.tasks.filter(t=>t.id!==editEntityId));if(editEntity==="goal")set("goals",data.goals.filter(g=>g.id!==editEntityId));setEditEntity(null);setEditEntityId(null);};
- useEffect(()=>{localStorage.setItem("taskplanner-data",JSON.stringify(data));},[data]);
+ useEffect(()=>{
+  if(!supabase){setAuthLoading(false);setSyncStatus("Cloud not configured");return;}
+  supabase.auth.getSession().then(({data:{session}})=>{setSession(session);setAuthLoading(false);});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setSession(session);setDataReady(false);});
+  return ()=>subscription.unsubscribe();
+ },[]);
+ useEffect(()=>{
+  if(!supabase||!session){setDataReady(false);return;}
+  let active=true;
+  setSyncStatus("Loading your planner…");
+  const loadCloud=async()=>{
+   const {data:row,error}=await supabase!.from("planner_data").select("data").eq("user_id",session.user.id).maybeSingle();
+   if(error){if(active)setSyncStatus("Sync error");console.error(error);return;}
+   if(!active)return;
+   if(row?.data){
+    const cloud=row.data as Data;
+    const valid=cloud&&Array.isArray(cloud.tasks)&&Array.isArray(cloud.goals)&&Array.isArray(cloud.projects);
+    if(valid){applyingRemote.current=true;setData(cloud);localStorage.setItem("taskplanner-data",JSON.stringify(cloud));}
+   }else{
+    const local=load();
+    const {error:saveError}=await supabase!.from("planner_data").upsert({user_id:session.user.id,data:local,updated_at:new Date().toISOString()});
+    if(saveError){setSyncStatus("Sync error");console.error(saveError);}
+   }
+   if(active){setDataReady(true);setSyncStatus("Synced");}
+  };
+  loadCloud();
+  const channel=supabase.channel("planner-data-"+session.user.id).on("postgres_changes",{event:"UPDATE",schema:"public",table:"planner_data",filter:"user_id=eq."+session.user.id},payload=>{
+   const remote=payload.new.data as Data;
+   if(remote&&Array.isArray(remote.tasks)&&Array.isArray(remote.goals)&&Array.isArray(remote.projects)){
+    applyingRemote.current=true;setData(remote);localStorage.setItem("taskplanner-data",JSON.stringify(remote));setSyncStatus("Synced");
+   }
+  }).subscribe();
+  return ()=>{active=false;supabase!.removeChannel(channel);};
+ },[session?.user.id]);
+ useEffect(()=>{
+  if(!dataReady||!session||!supabase)return;
+  localStorage.setItem("taskplanner-data",JSON.stringify(data));
+  if(applyingRemote.current){applyingRemote.current=false;return;}
+  setSyncStatus("Saving…");
+  const timer=window.setTimeout(async()=>{
+   const {error}=await supabase!.from("planner_data").upsert({user_id:session.user.id,data,updated_at:new Date().toISOString()});
+   setSyncStatus(error?"Sync error":"Synced");
+   if(error)console.error(error);
+  },650);
+  return ()=>window.clearTimeout(timer);
+ },[data,dataReady,session?.user.id]);
  const set=(k:keyof Data,v:any)=>setData(p=>({...p,[k]:v}));
  const complete=(id:string)=>set("tasks",data.tasks.map(t=>t.id===id?{...t,done:!t.done}:t));
  const addSubtask=(project:Project)=>{const title=(subtaskDraft[project.id]||"").trim();if(!title)return;set("tasks",[{id:uid(),title,date:project.due,category:project.category,priority:"Medium",done:false,projectId:project.id},...data.tasks]);setSubtaskDraft(p=>({...p,[project.id]:""}));};
@@ -66,12 +118,14 @@ function App() {
  const monthLabel=month.toLocaleDateString(undefined,{month:"long",year:"numeric"});
  const openModal=(m:"task"|"goal"|"project")=>{setForm({title:"",date:today(),category:"Personal Growth",priority:"Medium",detail:"",target:"",current:"",unit:"",due:today()});setModal(m);};
  const nav=[["Overview",LayoutDashboard],["Calendar",CalendarDays],["Tasks",ClipboardList],["Goals",Target],["Projects",FolderKanban]] as const;
+ if(authLoading)return <div className="auth-screen"><div className="auth-card"><div className="brand-mark"><Sparkles size={18}/></div><h1>TaskPlanner</h1><p>Connecting to your workspace…</p></div></div>;
+ if(!session)return <AuthScreen/>;
  return <div className="app-shell">
   <aside className="sidebar"><div className="brand"><div className="brand-mark"><Sparkles size={18}/></div><span>taskplanner</span></div>
    <div className="workspace-label">WORKSPACE</div><nav>{nav.map(([name,Icon])=><button key={name} className={page===name?"nav-item active":"nav-item"} onClick={()=>setPage(name)}><Icon size={18}/>{name}{name==="Tasks"&&<span className="nav-count">{data.tasks.filter(t=>!t.done).length}</span>}</button>)}</nav>
    <div className="sidebar-bottom"><div className="sidebar-note"><div className="note-icon"><Sparkles size={16}/></div><strong>Make room for what matters.</strong><p>Small steps add up to a meaningful life.</p></div><button className="nav-item muted" onClick={()=>setPage("Categories")}><Settings2 size={18}/>Categories</button><div className="profile"><div className="avatar">T</div><div><strong>My workspace</strong><small>Personal planner</small></div><MoreHorizontal size={18}/></div></div>
   </aside>
-  <main className="main"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <b>{page}</b></div><div className="top-actions"><div className="today-pill"><span className="live-dot"/>{new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})}</div><button className="primary small" onClick={()=>openModal("task")}><Plus size={16}/> New task</button></div></header>
+  <main className="main"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <b>{page}</b></div><div className="top-actions"><div className="today-pill"><span className="live-dot"/>{syncStatus} · {new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})}</div><button className="secondary sign-out" onClick={()=>supabase?.auth.signOut()}>Sign out</button><button className="primary small" onClick={()=>openModal("task")}><Plus size={16}/> New task</button></div></header>
   <div className="content">
    {page==="Overview"&&<><div className="welcome"><div><div className="eyebrow">YOUR PERSONAL SPACE</div><h1>A little progress, <em>every day.</em></h1><p className="subhead">A clear view of what matters today and where you're headed.</p></div><div className="date-card"><span>TODAY</span><strong>{new Date().toLocaleDateString(undefined,{day:"numeric"})}</strong><small>{new Date().toLocaleDateString(undefined,{weekday:"long",month:"long"})}</small></div></div>
     <div className="stats"><div className="stat"><span className="stat-label">Tasks completed</span><div className="stat-value">{doneCount}<small> / {data.tasks.length}</small></div><div className="stat-foot"><span className="stat-line"><i style={{width:(data.tasks.length?doneCount/data.tasks.length*100:0)+"%"}}/></span><span>{data.tasks.length?Math.round(doneCount/data.tasks.length*100):0}%</span></div></div><div className="stat"><span className="stat-label">Active goals</span><div className="stat-value">{data.goals.filter(g=>!g.done).length}</div><div className="stat-caption"><Target size={14}/> Keep your bigger picture close</div></div><div className="stat"><span className="stat-label">Active projects</span><div className="stat-value">{data.projects.filter(p=>!p.done).length}</div><div className="stat-caption"><FolderKanban size={14}/> Turn plans into progress</div></div></div>
@@ -91,6 +145,7 @@ function App() {
   {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null)}}><form className="modal" onSubmit={e=>{e.preventDefault();add();}}><div className="modal-head"><div><div className="eyebrow">ADD SOMETHING MEANINGFUL</div><h2>New {modal}</h2></div><button type="button" className="icon-button" onClick={()=>setModal(null)}><X size={18}/></button></div><label className="field-label">Name<input autoFocus required placeholder={modal==="task"?"What needs doing?":modal==="goal"?"What do you want to accomplish?":"What are you working on?"} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label className="field-label">Category<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>{modal==="task"&&<><label className="field-label">Date<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><label className="field-label">Time (optional)<input type="time" value={form.time||""} onChange={e=>setForm({...form,time:e.target.value})}/></label><label className="field-label">Priority<select value={form.priority} onChange={e=>setForm({...form,priority:e.target.value})}><option>Low</option><option>Medium</option><option>High</option></select></label><p className="form-hint">Time blocking is optional for now. You can add a date without assigning a time.</p></>}{modal!=="task"&&<><label className="field-label">A little more context<textarea rows={3} placeholder="Why does this matter? What does success look like?" value={form.detail} onChange={e=>setForm({...form,detail:e.target.value})}/></label><label className="field-label">Target date<input type="date" value={form.due} onChange={e=>setForm({...form,due:e.target.value})}/></label>{modal==="goal"&&<div className="form-row"><label className="field-label">Target value<input type="number" min="0" placeholder="Optional" value={form.target} onChange={e=>setForm({...form,target:e.target.value})}/></label><label className="field-label">Current value<input type="number" min="0" placeholder="0" value={form.current} onChange={e=>setForm({...form,current:e.target.value})}/></label><label className="field-label">Unit<input placeholder="books, $, times..." value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></label></div>}<p className="form-hint">{modal==="goal"?"Leave target value blank for a non-measurable goal.": "You can add tasks and milestones to this project as you plan it out."}</p></>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setModal(null)}>Cancel</button><button className="primary" type="submit"><Plus size={16}/> Create {modal}</button></div></form></div>}
  </div>;
 }
+function AuthScreen(){const [mode,setMode]=useState<"signin"|"signup">("signin");const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [busy,setBusy]=useState(false);const [message,setMessage]=useState("");const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!supabase)return;setBusy(true);setMessage("");const result=mode==="signin"?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password});setBusy(false);if(result.error)setMessage(result.error.message);else if(mode==="signup"&&!result.data.session)setMessage("Check your email for a confirmation link, then sign in.");};return <div className="auth-screen"><form className="auth-card" onSubmit={submit}><div className="brand-mark"><Sparkles size={18}/></div><div className="eyebrow">YOUR PERSONAL SPACE</div><h1>TaskPlanner</h1><p>Sign in to keep your plans in sync across devices.</p><label className="field-label">Email<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="field-label">Password<input type="password" autoComplete={mode==="signin"?"current-password":"new-password"} minLength={6} required value={password} onChange={e=>setPassword(e.target.value)}/></label>{message&&<div className="auth-message">{message}</div>}<button className="primary auth-submit" disabled={busy}>{busy?"Please wait…":mode==="signin"?"Sign in":"Create account"}</button><button type="button" className="text-button auth-switch" onClick={()=>{setMode(mode==="signin"?"signup":"signin");setMessage("");}}>{mode==="signin"?"Need an account? Sign up":"Already have an account? Sign in"}</button></form></div>;}
 function TaskRow({task,onToggle,onEdit}:{task:Task;onToggle:()=>void;onEdit:()=>void}){return <div className={"task-row editable-task-row "+(task.done?"completed":"")} onClick={onEdit} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onEdit();}}}><button className="task-check" onClick={e=>{e.stopPropagation();onToggle();}} aria-label={task.done?"Mark incomplete":"Mark complete"}>{task.done?<Check size={14}/>:<Circle size={17}/>}</button><div className="task-main"><strong>{task.title}</strong><small>{task.category}{task.time?" · "+formatTime(task.time):""}</small></div><span className="task-date">{fmt(task.date,{month:"short",day:"numeric"})}</span><span className={"priority-label "+task.priority.toLowerCase()}>{task.priority}</span><span className="edit-hint">Edit</span></div>}
 function GoalCard({goal,onEdit}:{goal:Goal;onEdit:()=>void}){const pct=goal.target?Math.min(100,Math.round((goal.current||0)/goal.target*100)):0;return <div className="goal-card editable-goal-card" role="button" tabIndex={0} onClick={onEdit} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onEdit();}}}><div className="goal-card-top"><span className="goal-icon"><Flag size={17}/></span><span className="tag">{goal.category}</span></div><h3>{goal.title}</h3><p>{goal.detail||"A goal worth making time for."}</p>{goal.target?<><div className="goal-progress"><span>{goal.current||0} / {goal.target} {goal.unit}</span><b>{pct}%</b></div><div className="progress-track"><i style={{width:pct+"%"}}/></div></>:<div className="open-ended"><span className="soft-dot"/> Open-ended goal</div>}{goal.due&&<small className="goal-due">Target · {fmt(goal.due)}</small>}<span className="goal-edit-hint">Edit goal</span></div>}
 function Empty({text}:{text:string}){return <div className="empty"><Sparkles size={18}/><span>{text}</span></div>}
