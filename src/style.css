@@ -19,3 +19,13 @@
 .dashboard-project-card h3{margin:14px 0 16px;font-size:1.05rem}
 .dashboard-project-card .project-progress{margin-top:8px}
 .dashboard-project-due{display:block;margin-top:14px;color:var(--muted,#777)}
+
+
+/* Prevent iOS Safari from auto-zooming when mobile form controls receive focus. */
+@media (max-width: 620px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
