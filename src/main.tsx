@@ -37,11 +37,10 @@ const projectProgress = (projectId:string, projects:Project[], tasks:Task[]):num
 function App() {
  const [session,setSession]=useState<Session|null>(null);
  const [authLoading,setAuthLoading]=useState(true);
- const [passwordRecovery,setPasswordRecovery]=useState(false);
  const [dataReady,setDataReady]=useState(false);
  const [syncStatus,setSyncStatus]=useState("Connecting…");
  const applyingRemote=useRef(false);
- const [data,setData]=useState<Data>(load), [page,setPage]=useState("Overview"), [month,setMonth]=useState(new Date()), [calMode,setCalMode]=useState<"Month"|"Week"|"Year">("Month"), [modal,setModal]=useState<"task"|"goal"|"project"|null>(null), [search,setSearch]=useState(""), [filter,setFilter]=useState("All");
+ const [data,setData]=useState<Data>(load), [page,setPage]=useState("Overview"), [month,setMonth]=useState(new Date()), [calMode,setCalMode]=useState<"Day"|"Month"|"Week"|"Year">("Month"), [modal,setModal]=useState<"task"|"goal"|"project"|null>(null), [search,setSearch]=useState(""), [filter,setFilter]=useState("All");
  const [form,setForm]=useState<any>({title:"",date:today(),category:"Personal Growth",priority:"Medium",time:"",detail:"",target:"",current:"",unit:"",due:today()});
  const [subtaskDraft,setSubtaskDraft]=useState<Record<string,string>>({});
  const [selectedProjectId,setSelectedProjectId]=useState<string|null>(null);
@@ -64,7 +63,7 @@ function App() {
  useEffect(()=>{
   if(!supabase){setAuthLoading(false);setSyncStatus("Cloud not configured");return;}
   supabase.auth.getSession().then(({data:{session}})=>{setSession(session);setAuthLoading(false);});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{setSession(session);setDataReady(false);if(event==="PASSWORD_RECOVERY")setPasswordRecovery(true);});
+   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setSession(session);setDataReady(false);});
   return ()=>subscription.unsubscribe();
  },[]);
  useEffect(()=>{
@@ -120,7 +119,6 @@ function App() {
  const openModal=(m:"task"|"goal"|"project")=>{setForm({title:"",date:today(),category:"Personal Growth",priority:"Medium",detail:"",target:"",current:"",unit:"",due:today()});setModal(m);};
  const nav=[["Overview",LayoutDashboard],["Calendar",CalendarDays],["Tasks",ClipboardList],["Goals",Target],["Projects",FolderKanban]] as const;
  if(authLoading)return <div className="auth-screen"><div className="auth-card"><div className="brand-mark"><Sparkles size={18}/></div><h1>TaskPlanner</h1><p>Connecting to your workspace…</p></div></div>;
- if(passwordRecovery)return <PasswordUpdateScreen onComplete={()=>setPasswordRecovery(false)}/>;
  if(!session)return <AuthScreen/>;
  return <div className="app-shell">
   <aside className="sidebar"><div className="brand"><div className="brand-mark"><Sparkles size={18}/></div><span>taskplanner</span></div>
