@@ -32,7 +32,8 @@ const categories = ["Career","Personal Growth","Health & Fitness","Hobbies","Hou
 const fmt = (s:string, opts:Intl.DateTimeFormatOptions={month:"short",day:"numeric"}) => new Date(s+"T12:00:00").toLocaleDateString(undefined,opts);
 function App() {
  const [data,setData]=useState<Data>(load), [page,setPage]=useState("Overview"), [month,setMonth]=useState(new Date()), [calMode,setCalMode]=useState<"Month"|"Week"|"Year">("Month"), [modal,setModal]=useState<"task"|"goal"|"project"|null>(null), [search,setSearch]=useState(""), [filter,setFilter]=useState("All");
- const [form,setForm]=useState<any>({title:"",date:today(),category:"Personal Growth",priority:"Medium",detail:"",target:"",current:"",unit:"",due:today()});\n const [subtaskDraft,setSubtaskDraft]=useState<Record<string,string>>({});
+ const [form,setForm]=useState<any>({title:"",date:today(),category:"Personal Growth",priority:"Medium",detail:"",target:"",current:"",unit:"",due:today()});
+ const [subtaskDraft,setSubtaskDraft]=useState<Record<string,string>>({});
  const [selectedProjectId,setSelectedProjectId]=useState<string|null>(null);
  const [editingProject,setEditingProject]=useState(false);
  const [projectDraft,setProjectDraft]=useState({title:"",detail:"",due:"",category:""});
@@ -42,7 +43,8 @@ function App() {
  const [taskDraft,setTaskDraft]=useState({title:"",date:""});
  useEffect(()=>{localStorage.setItem("taskplanner-data",JSON.stringify(data));},[data]);
  const set=(k:keyof Data,v:any)=>setData(p=>({...p,[k]:v}));
- const complete=(id:string)=>set("tasks",data.tasks.map(t=>t.id===id?{...t,done:!t.done}:t));\n const addSubtask=(project:Project)=>{const title=(subtaskDraft[project.id]||"").trim();if(!title)return;set("tasks",[{id:uid(),title,date:project.due,category:project.category,priority:"Medium",done:false,projectId:project.id},...data.tasks]);setSubtaskDraft(p=>({...p,[project.id]:""}));};
+ const complete=(id:string)=>set("tasks",data.tasks.map(t=>t.id===id?{...t,done:!t.done}:t));
+ const addSubtask=(project:Project)=>{const title=(subtaskDraft[project.id]||"").trim();if(!title)return;set("tasks",[{id:uid(),title,date:project.due,category:project.category,priority:"Medium",done:false,projectId:project.id},...data.tasks]);setSubtaskDraft(p=>({...p,[project.id]:""}));};
  const add=()=>{if(!form.title.trim())return; if(modal==="task")set("tasks",[{id:uid(),title:form.title.trim(),date:form.date,category:form.category,priority:form.priority,done:false},...data.tasks]); if(modal==="goal")set("goals",[{id:uid(),title:form.title.trim(),category:form.category,detail:form.detail,target:form.target?Number(form.target):undefined,current:form.current?Number(form.current):0,unit:form.unit,due:form.due,done:false},...data.goals]); if(modal==="project")set("projects",[{id:uid(),title:form.title.trim(),category:form.category,detail:form.detail,due:form.due,done:false},...data.projects]); setModal(null);setForm({title:"",date:today(),category:"Personal Growth",priority:"Medium",detail:"",target:"",current:"",unit:"",due:today()});};
  const todayTasks=data.tasks.filter(t=>t.date===today());
  const visibleTasks=data.tasks.filter(t=>(filter==="All"||t.category===filter)&&t.title.toLowerCase().includes(search.toLowerCase()));
